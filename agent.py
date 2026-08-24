@@ -2,12 +2,29 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.evaluation import evaluate_policy
 from stable_baselines3.common.monitor import Monitor
 import numpy as np
-import gymnasium as gym
-import os
-import glob
+from typing import Tuple, Optional
+from logger import setup_logger
 
-def train_and_evaluate(env, device, timesteps=50000):
-    print(f"Training PPO agent for {timesteps} timesteps on {device}...")
+logger = setup_logger("AgentTrainer")
+
+def train_and_evaluate(env: gym.Env, device: torch.device, timesteps: int = 50000) -> Tuple[str, float, float, PPO, Optional[str]]:
+    """
+    Trains a PPO agent and evaluates its performance on both the custom and true reward scales.
+
+    Args:
+        env (gym.Env): The gym environment (potentially wrapped with a custom reward).
+        device (torch.device): The hardware device to run training on.
+        timesteps (int): Number of timesteps to train the agent.
+
+    Returns:
+        Tuple[str, float, float, PPO, Optional[str]]: A tuple containing:
+            - feedback (str): A natural language summary of the training results.
+            - mean_reward (float): The mean reward achieved on the custom RDA scale.
+            - true_mean_reward (float): The mean reward achieved on the original environment scale.
+            - model (PPO): The trained PPO model.
+            - video_path (Optional[str]): Path to the recorded evaluation video, if available.
+    """
+    logger.info(f"Training PPO agent for {timesteps} timesteps on {device}...")
     
     # stable-baselines3 requires env to be wrapped in a Monitor sometimes to log stats properly, 
     # but for simple evaluation we can use it directly or wrap it.
@@ -18,18 +35,18 @@ def train_and_evaluate(env, device, timesteps=50000):
     # Train
     model.learn(total_timesteps=timesteps)
     
-    print("Evaluating policy on RDA reward...")
+    logger.info("Evaluating policy on RDA reward...")
     mean_reward, std_reward = evaluate_policy(model, model.get_env(), n_eval_episodes=5)
-    print(f"RDA Mean reward: {mean_reward:.2f} +/- {std_reward:.2f}")
+    logger.info(f"RDA Mean reward: {mean_reward:.2f} +/- {std_reward:.2f}")
     
     env_id = env.unwrapped.spec.id
     
-    print("Evaluating true policy on original environment...")
+    logger.info("Evaluating true policy on original environment...")
     true_env = gym.make(env_id)
     true_mean_reward, true_std_reward = evaluate_policy(model, true_env, n_eval_episodes=5)
-    print(f"True Mean reward (Original Scale): {true_mean_reward:.2f} +/- {true_std_reward:.2f}")
+    logger.info(f"True Mean reward (Original Scale): {true_mean_reward:.2f} +/- {true_std_reward:.2f}")
     
-    print("Recording evaluation video...")
+    logger.info("Recording evaluation video...")
     video_folder = "videos"
     os.makedirs(video_folder, exist_ok=True)
     for f in glob.glob(f"{video_folder}/*.mp4"):

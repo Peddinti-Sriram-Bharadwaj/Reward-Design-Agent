@@ -1,7 +1,11 @@
 import os
 import re
 import time
-from google import genai
+from llm_client import APIKeyManager
+from logger import setup_logger
+from config import GEMINI_MODEL_NAME, VIDEO_PROCESSING_TIMEOUT_SECONDS
+
+logger = setup_logger("RewardDesignAgent")
 
 MOCK_REWARD_CODE = """
 def compute_reward(obs, action, original_reward, terminated, truncated, info):
@@ -17,11 +21,8 @@ class RewardDesignAgent:
     def __init__(self, use_mock=False):
         self.use_mock = use_mock
         if not self.use_mock:
-            api_key = os.environ.get("GEMINI_API_KEY")
-            if not api_key:
-                raise ValueError("GEMINI_API_KEY environment variable not set.")
-            self.client = genai.Client(api_key=api_key)
-            self.model = 'gemini-3.6-flash'
+            self.api_manager = APIKeyManager()
+            self.model = GEMINI_MODEL_NAME
 
     def _extract_code(self, response_text: str) -> str:
         # Extract python code block from markdown
@@ -33,10 +34,10 @@ class RewardDesignAgent:
 
     def generate_initial_reward(self, env, goal_description: str) -> str:
         if self.use_mock:
-            print("[RDA] Generating mock initial reward function...")
+            logger.info("Generating mock initial reward function...")
             return MOCK_REWARD_CODE
             
-        print("[RDA] Generating initial reward function via Gemini...")
+        logger.info("Generating initial reward function via Gemini...")
         
         obs_space = env.observation_space
         act_space = env.action_space
@@ -56,7 +57,7 @@ The function signature must be exactly:
 Return ONLY valid Python code inside a ```python ``` block. Do not return any other text.
 """
         
-        response = self.client.models.generate_content(
+        response = self.api_manager.generate_content_with_retry(
             model=self.model,
             contents=prompt
         )
@@ -65,10 +66,10 @@ Return ONLY valid Python code inside a ```python ``` block. Do not return any ot
 
     def refine_reward(self, current_code: str, feedback: str, video_path: str = None) -> str:
         if self.use_mock:
-            print("[RDA] Generating mock refined reward function...")
+            logger.info("Generating mock refined reward function...")
             return MOCK_REWARD_CODE
             
-        print("[RDA] Refining reward function via Gemini (VLM Mode)...")
+        logger.info("Refining reward function via Gemini (VLM Mode)...")
         
         contents = []
         
@@ -86,22 +87,22 @@ The agent trained using this reward function received the following metric feedb
 """
 
         if video_path and os.path.exists(video_path):
-            print(f"[RDA] Uploading evaluation video: {video_path}")
-            video_file = self.client.files.upload(file=video_path)
+            logger.info(f"Uploading evaluation video: {video_path}")
+            video_file = self.api_manager.upload_file_with_retry(file_path=video_path)
             
-            timeout = 60
+            timeout = VIDEO_PROCESSING_TIMEOUT_SECONDS
             start_wait = time.time()
             while video_file.state.name == "PROCESSING":
                 if time.time() - start_wait > timeout:
-                    print(f"\n[RDA] WARNING: Video processing timed out after {timeout}s.")
+                    logger.warning(f"Video processing timed out after {timeout}s.")
                     break
                 print('.', end='', flush=True)
                 time.sleep(2)
-                video_file = self.client.files.get(name=video_file.name)
+                video_file = self.api_manager.get_file_with_retry(file_name=video_file.name)
             print()
             
             if video_file.state.name == "FAILED" or video_file.state.name == "PROCESSING":
-                print(f"[RDA] WARNING: Video processing failed or timed out for {video_path}. Proceeding with text-only feedback.")
+                logger.warning(f"Video processing failed or timed out for {video_path}. Proceeding with text-only feedback.")
             else:
                 contents.append(video_file)
                 prompt += "\nAdditionally, watch the attached video recording of the agent's evaluation trajectory. Analyze the visual behavior. Identify any semantic failure modes (e.g., dragging legs, flipping, reward hacking).\n"
@@ -112,7 +113,7 @@ Return ONLY valid Python code inside a ```python ``` block. Do not return any ot
 """
         contents.append(prompt)
         
-        response = self.client.models.generate_content(
+        response = self.api_manager.generate_content_with_retry(
             model=self.model,
             contents=contents
         )

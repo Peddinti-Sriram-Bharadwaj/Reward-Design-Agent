@@ -4,6 +4,9 @@ from config import DEVICE, ENV_NAME
 from environment import RDARewardWrapper
 from rda import RewardDesignAgent
 from agent import train_and_evaluate
+from logger import setup_logger
+
+logger = setup_logger("MainPipeline")
 
 def main():
     parser = argparse.ArgumentParser(description="Run the RDA Walking Skeleton")
@@ -15,50 +18,49 @@ def main():
     parser.add_argument("--target_reward", type=float, default=300.0, help="Stop iterating if mean reward hits this target (300 is solved for BipedalWalker)")
     args = parser.parse_args()
 
-    print(f"Starting RDA Pipeline.")
-    print(f"Environment: {args.env}")
-    print(f"Goal: {args.goal}")
-    print(f"Device: {DEVICE}")
-    print(f"Mock Mode: {args.mock}")
+    logger.info(f"Starting RDA Pipeline on {args.env} for {args.iterations} iterations.")
+    logger.info(f"Goal: {args.goal}")
+    logger.info(f"Device: {DEVICE}")
+    logger.info(f"Mock Mode: {args.mock}")
+    logger.info(f"Target Reward: {args.target_reward}")
     
     rda = RewardDesignAgent(use_mock=args.mock)
     base_env = gym.make(args.env)
     
     # 1. Generate Initial Reward
+    logger.info("Generating initial reward function...")
     current_reward_code = rda.generate_initial_reward(base_env, args.goal)
     best_reward = -float('inf')
     
     for iteration in range(args.iterations):
-        print(f"\n{'='*50}")
-        print(f"Iteration {iteration + 1}/{args.iterations}")
-        print(f"{'='*50}")
+        logger.info(f"\n{'='*50}\nIteration {iteration + 1}/{args.iterations}\n{'='*50}")
         
         # 2. Setup Environment with Custom Reward
-        print("Initializing environment with generated reward function...")
+        logger.info("Initializing environment with generated reward function...")
         env = RDARewardWrapper(gym.make(args.env), current_reward_code)
         
         # 3. Train and Evaluate Agent
         feedback, mean_reward, true_mean_reward, model, video_path = train_and_evaluate(env, DEVICE, timesteps=args.timesteps)
-        print(f"\nFeedback from Environment Evaluation:\n{feedback}")
+        logger.info(f"\nFeedback from Environment Evaluation:\n{feedback}")
         
         # Save the model if it's the best so far on the TRUE scale
         if true_mean_reward > best_reward:
             best_reward = true_mean_reward
-            print(f"New best TRUE reward ({best_reward:.2f})! Saving model and reward function to disk...")
+            logger.info(f"New best TRUE reward ({best_reward:.2f})! Saving model and reward function to disk...")
             model.save(f"{args.env}_best_model")
             with open(f"{args.env}_best_reward.py", "w") as f:
                 f.write(current_reward_code)
         
         if args.target_reward is not None and true_mean_reward >= args.target_reward:
-            print(f"\nTask Complete! True target reward of {args.target_reward} achieved. Stopping RDA iterations early.")
+            logger.info(f"\nTask Complete! True target reward of {args.target_reward} achieved. Stopping RDA iterations early.")
             break
             
         # 4. Refine Reward Function
         if iteration < args.iterations - 1:
-            print("\nRefining reward function using RDA...")
+            logger.info("\nRefining reward function using RDA...")
             current_reward_code = rda.refine_reward(current_reward_code, feedback, video_path)
             
-    print("\nRDA Pipeline Completed!")
+    logger.info("\nRDA Pipeline Completed!")
 
 if __name__ == "__main__":
     main()
