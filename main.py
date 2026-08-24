@@ -31,6 +31,7 @@ def main():
     logger.info("Generating initial reward function...")
     current_reward_code = rda.generate_initial_reward(base_env, args.goal)
     best_reward = -float('inf')
+    best_reward_code = current_reward_code
     
     for iteration in range(args.iterations):
         logger.info(f"\n{'='*50}\nIteration {iteration + 1}/{args.iterations}\n{'='*50}")
@@ -46,11 +47,20 @@ def main():
         # Save the model if it's the best so far on the TRUE scale
         if true_mean_reward > best_reward:
             best_reward = true_mean_reward
+            best_reward_code = current_reward_code
             logger.info(f"New best TRUE reward ({best_reward:.2f})! Saving model and reward function to disk...")
             model.save(f"{args.env}_best_model")
             with open(f"{args.env}_best_reward.py", "w") as f:
                 f.write(current_reward_code)
-        
+        else:
+            # Evolutionary Elitism: Rollback if performance crashes
+            # We rollback if it goes negative, or drops by more than 20% of a positive best reward
+            crash_threshold = best_reward * 0.8 if best_reward > 0 else 0
+            if true_mean_reward < 0 or true_mean_reward < crash_threshold:
+                logger.warning(f"Catastrophic Divergence detected (Score: {true_mean_reward:.2f}). Rolling back to Best Code (Score: {best_reward:.2f})!")
+                current_reward_code = best_reward_code
+                feedback += f"\n\n[SYSTEM ALERT]: Your previous mutation caused a catastrophic failure (Score dropped to {true_mean_reward:.2f}). The code has been AUTOMATICALLY ROLLED BACK to the last known Best state. Please try a completely different approach for your next mutation!"
+
         if args.target_reward is not None and true_mean_reward >= args.target_reward:
             logger.info(f"\nTask Complete! True target reward of {args.target_reward} achieved. Stopping RDA iterations early.")
             break
