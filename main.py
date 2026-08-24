@@ -9,18 +9,24 @@ def main():
     parser = argparse.ArgumentParser(description="Run the RDA Walking Skeleton")
     parser.add_argument("--mock", action="store_true", help="Use mock LLM responses")
     parser.add_argument("--iterations", type=int, default=2, help="Number of RDA iterations")
+    parser.add_argument("--env", type=str, default="BipedalWalker-v3", help="Gym environment name")
+    parser.add_argument("--goal", type=str, default="Walk forward as fast as possible without falling over.", help="Semantic goal description")
+    parser.add_argument("--timesteps", type=int, default=10000, help="Timesteps per RL training phase")
+    parser.add_argument("--target_reward", type=float, default=300.0, help="Stop iterating if mean reward hits this target (300 is solved for BipedalWalker)")
     args = parser.parse_args()
 
     print(f"Starting RDA Pipeline.")
-    print(f"Environment: {ENV_NAME}")
+    print(f"Environment: {args.env}")
+    print(f"Goal: {args.goal}")
     print(f"Device: {DEVICE}")
     print(f"Mock Mode: {args.mock}")
     
     rda = RewardDesignAgent(use_mock=args.mock)
+    base_env = gym.make(args.env)
     
     # 1. Generate Initial Reward
-    env_description = f"{ENV_NAME}: Goal is to balance a pole on a cart."
-    current_reward_code = rda.generate_initial_reward(env_description)
+    current_reward_code = rda.generate_initial_reward(base_env, args.goal)
+    best_reward = -float('inf')
     
     for iteration in range(args.iterations):
         print(f"\n{'='*50}")
@@ -29,14 +35,24 @@ def main():
         
         # 2. Setup Environment with Custom Reward
         print("Initializing environment with generated reward function...")
-        base_env = gym.make(ENV_NAME)
-        # Apply the wrapper
-        env = RDARewardWrapper(base_env, current_reward_code)
+        env = RDARewardWrapper(gym.make(args.env), current_reward_code)
         
         # 3. Train and Evaluate Agent
-        feedback, mean_reward = train_and_evaluate(env, DEVICE)
+        feedback, mean_reward, model = train_and_evaluate(env, DEVICE, timesteps=args.timesteps)
         print(f"\nFeedback from Environment Evaluation:\n{feedback}")
         
+        # Save the model if it's the best so far
+        if mean_reward > best_reward:
+            best_reward = mean_reward
+            print(f"New best reward! Saving model and reward function to disk...")
+            model.save(f"{args.env}_best_model")
+            with open(f"{args.env}_best_reward.py", "w") as f:
+                f.write(current_reward_code)
+        
+        if args.target_reward is not None and mean_reward >= args.target_reward:
+            print(f"\nTask Complete! Target reward of {args.target_reward} achieved. Stopping RDA iterations early.")
+            break
+            
         # 4. Refine Reward Function
         if iteration < args.iterations - 1:
             print("\nRefining reward function using RDA...")

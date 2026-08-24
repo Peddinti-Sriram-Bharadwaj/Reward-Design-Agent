@@ -30,21 +30,27 @@ class RewardDesignAgent:
         # Fallback if no markdown block
         return response_text
 
-    def generate_initial_reward(self, env_description: str) -> str:
+    def generate_initial_reward(self, env, goal_description: str) -> str:
         if self.use_mock:
             print("[RDA] Generating mock initial reward function...")
             return MOCK_REWARD_CODE
             
         print("[RDA] Generating initial reward function via Gemini...")
+        
+        obs_space = env.observation_space
+        act_space = env.action_space
+        env_name = env.unwrapped.spec.id if env.unwrapped.spec else "Unknown"
         prompt = f"""
 You are an expert Reinforcement Learning researcher. 
-Your task is to write a Python function named `compute_reward` for the following environment:
-{env_description}
+Your task is to write a Python function named `compute_reward` for the `{env_name}` environment.
+
+Goal: {goal_description}
+
+Observation Space: {obs_space}
+Action Space: {act_space}
 
 The function signature must be exactly:
 `def compute_reward(obs, action, original_reward, terminated, truncated, info):`
-For CartPole-v1, the observation is: [cart position, cart velocity, pole angle, pole angular velocity].
-We want the pole to remain upright and the cart to stay in the center.
 
 Return ONLY valid Python code inside a ```python ``` block. Do not return any other text.
 """
