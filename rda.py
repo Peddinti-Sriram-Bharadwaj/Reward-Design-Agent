@@ -1,0 +1,86 @@
+import os
+import re
+from google import genai
+
+MOCK_REWARD_CODE = """
+def compute_reward(obs, action, original_reward, terminated, truncated, info):
+    # Mock reward for CartPole: penalize large angles
+    # CartPole obs: [cart position, cart velocity, pole angle, pole angular velocity]
+    angle = obs[2]
+    # Base reward is 1.0 for staying alive
+    penalty = abs(angle) * 0.1
+    return original_reward - penalty
+"""
+
+class RewardDesignAgent:
+    def __init__(self, use_mock=False):
+        self.use_mock = use_mock
+        if not self.use_mock:
+            api_key = os.environ.get("GEMINI_API_KEY")
+            if not api_key:
+                raise ValueError("GEMINI_API_KEY environment variable not set.")
+            self.client = genai.Client(api_key=api_key)
+            self.model = 'gemini-3.6-flash'
+
+    def _extract_code(self, response_text: str) -> str:
+        # Extract python code block from markdown
+        match = re.search(r'```python\n(.*?)\n```', response_text, re.DOTALL)
+        if match:
+            return match.group(1)
+        # Fallback if no markdown block
+        return response_text
+
+    def generate_initial_reward(self, env_description: str) -> str:
+        if self.use_mock:
+            print("[RDA] Generating mock initial reward function...")
+            return MOCK_REWARD_CODE
+            
+        print("[RDA] Generating initial reward function via Gemini...")
+        prompt = f"""
+You are an expert Reinforcement Learning researcher. 
+Your task is to write a Python function named `compute_reward` for the following environment:
+{env_description}
+
+The function signature must be exactly:
+`def compute_reward(obs, action, original_reward, terminated, truncated, info):`
+For CartPole-v1, the observation is: [cart position, cart velocity, pole angle, pole angular velocity].
+We want the pole to remain upright and the cart to stay in the center.
+
+Return ONLY valid Python code inside a ```python ``` block. Do not return any other text.
+"""
+        
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=prompt
+        )
+        code = self._extract_code(response.text)
+        return code
+
+    def refine_reward(self, current_code: str, feedback: str) -> str:
+        if self.use_mock:
+            print(f"[RDA] Refining mock reward based on feedback...")
+            # Just return a slightly modified mock string
+            refined_code = current_code + "\n    # Feedback received, adjusted penalty slightly\n    # pass\n"
+            return refined_code
+            
+        print("[RDA] Refining reward function via Gemini...")
+        prompt = f"""
+You are an expert Reinforcement Learning researcher. 
+You previously wrote the following reward function:
+```python
+{current_code}
+```
+
+We evaluated this reward function, and here is the feedback:
+{feedback}
+
+Please refine the `compute_reward` function to address this feedback and improve the agent's performance.
+Return ONLY valid Python code inside a ```python ``` block. Do not return any other text.
+"""
+        
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=prompt
+        )
+        code = self._extract_code(response.text)
+        return code
