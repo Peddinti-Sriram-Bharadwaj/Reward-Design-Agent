@@ -11,7 +11,8 @@ Unlike traditional Reward Design agents (e.g., Eureka) that rely purely on text-
 *   **Bipartite Evolutionary Memory:** Solves the RL Credit Assignment problem by forcing the VLM to map visual anomalies to specific code variables in a JSON block. This data is converted into a mathematical trend graph to prevent catastrophic forgetting.
 *   **Evolutionary Elitism (Rollback):** The pipeline automatically detects catastrophic divergence (death spirals) and instantly rolls the code back to the last known 'Best' state while injecting a strict system alert into the VLM.
 *   **Reward Scale Normalization:** Explicit prompting ensures the VLM anchors its custom generated bonuses to the mathematical magnitude of the true environment scale, stabilizing the PPO Value Network.
-*   **Automated Sample Efficiency Benchmarking:** Includes a `benchmark_baseline.py` script to directly compare the VLM-aligned model against a Vanilla PPO agent on the exact same true environment scale.
+*   **Multi-Algorithm Architecture (SB3 + CRPI):** Seamlessly swap between standard `stable-baselines3` algorithms (PPO, SAC, TD3) and research-grade custom PyTorch implementations like **Conservative Reliable Policy Iteration (CRPI)** using the `--algo` flag. Features native Apple Silicon (MPS) acceleration.
+*   **Automated Sample Efficiency Benchmarking:** Includes scripts (`benchmark_baseline.py`, `train_crpi_baseline.py`) to directly compare the VLM-aligned models against Vanilla PPO or CRPI agents on the exact same true environment scale.
 *   **SDE-Grade Resilience:** Features an automatic `APIKeyManager` that cycles through a pool of API keys if rate limits (429 Resource Exhausted) are hit, ensuring 24/7 training stability.
 
 ## Setup
@@ -28,7 +29,13 @@ export GEMINI_API_KEYS="your_api_key_1,your_api_key_2"
 
 Run the end-to-end VLM Reward Design training loop:
 ```bash
-python main.py --env BipedalWalker-v3 --timesteps 100000 --iterations 15 --target_reward 300.0
+python main.py --env BipedalWalker-v3 --timesteps 100000 --iterations 15 --target_reward 300.0 --algo ppo
+```
+*(Swap `--algo ppo` to `--algo crpi` to engage the custom Conservative Reliable Policy Iteration backend!)*
+
+Benchmark the raw CRPI agent without VLM guidance:
+```bash
+python train_crpi_baseline.py
 ```
 
 Watch a side-by-side visualization of a baseline agent vs your Elite VLM agent:
@@ -53,10 +60,11 @@ python save_video.py
 
 ## Citations & Literature Comparison
 
-This repository builds upon and diverges from two foundational papers in LLM-driven Reward Design:
+This repository builds upon and diverges from three foundational papers in LLM-driven Reward Design and RL Theory:
 
 1. **Reward Design with Language Models (RDA)** *(Kwon, Xie, Bullard, Sadigh; 2023)*
 2. **Eureka: Human-Level Reward Design via Coding Large Language Models** *(Ma, Liang, Wang, et al.; 2023)*
+3. **Reliable Policy Iteration (CRPI)** *(Arunachaleswaran, Thoppe, et al.)* - Provides the mathematical monotonic improvement guarantees used in our custom DDPG backend.
 
 To clarify our novelties, limitations, and design choices, here is a detailed comparison of our pipeline against the state-of-the-art:
 
