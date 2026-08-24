@@ -1,6 +1,6 @@
 import argparse
 import gymnasium as gym
-from config import DEVICE, ENV_NAME
+from config import DEVICE
 from environment import RDARewardWrapper
 from rda import RewardDesignAgent
 from agent import train_and_evaluate

@@ -1,9 +1,11 @@
 import os
 import re
 import time
+import json
 from llm_client import APIKeyManager
 from logger import setup_logger
 from config import GEMINI_MODEL_NAME, VIDEO_PROCESSING_TIMEOUT_SECONDS
+from memory import MemoryTracker
 
 logger = setup_logger("RewardDesignAgent")
 
@@ -20,6 +22,7 @@ def compute_reward(obs, action, original_reward, terminated, truncated, info):
 class RewardDesignAgent:
     def __init__(self, use_mock=False):
         self.use_mock = use_mock
+        self.memory = MemoryTracker()
         if not self.use_mock:
             self.api_manager = APIKeyManager()
             self.model = GEMINI_MODEL_NAME
@@ -28,9 +31,21 @@ class RewardDesignAgent:
         # Extract python code block from markdown
         match = re.search(r'```python\n(.*?)\n```', response_text, re.DOTALL)
         if match:
-            return match.group(1)
-        # Fallback if no markdown block
-        return response_text
+            return match.group(1).strip()
+        else:
+            return response_text.strip()
+            
+    def _extract_json(self, response_text: str) -> list:
+        # Extract json block from markdown
+        pattern = r"```json\s*(.*?)\s*```"
+        match = re.search(pattern, response_text, re.DOTALL)
+        if match:
+            try:
+                return json.loads(match.group(1).strip())
+            except json.JSONDecodeError:
+                logger.warning("Failed to decode JSON from VLM response.")
+                return []
+        return []
 
     def generate_initial_reward(self, env, goal_description: str) -> str:
         if self.use_mock:
@@ -107,9 +122,24 @@ The agent trained using this reward function received the following metric feedb
                 contents.append(video_file)
                 prompt += "\nAdditionally, watch the attached video recording of the agent's evaluation trajectory. Analyze the visual behavior. Identify any semantic failure modes (e.g., dragging legs, flipping, reward hacking).\n"
 
+        prompt += f"\n\n{self.memory.get_memory_prompt()}\n\n"
         prompt += """
-Please refine and improve the `compute_reward` function to address the feedback and any visual issues you observed.
-Return ONLY valid Python code inside a ```python ``` block. Do not return any other text.
+**CRITICAL OUTPUT INSTRUCTIONS:**
+1. **REWARD SCALING (IMPORTANT):** You MUST normalize your custom bonuses and penalties to match the mathematical magnitude of the `original_reward`. If the original environment provides rewards in the range of -1 to +1, do not add custom bonuses of +100. A massive divergence between your custom score and the true scale will destabilize the agent's Value Network. Keep your scale anchored to reality!
+2. Before you output the python code, you MUST output a JSON block that maps the visual/physical aspects you observed to the variables in the code.
+Format your response exactly like this:
+```json
+[
+  {"name": "Forward Velocity", "score_1_to_10": 8, "associated_code": ["vel_bonus"]},
+  {"name": "Upright Posture", "score_1_to_10": 3, "associated_code": ["hull_angle_penalty"]}
+]
+```
+3. After the JSON block, provide the updated python code:
+```python
+def compute_reward(obs, action, original_reward, terminated, truncated, info):
+    # Your updated code here
+    return reward
+```
 """
         contents.append(prompt)
         
@@ -117,5 +147,11 @@ Return ONLY valid Python code inside a ```python ``` block. Do not return any ot
             model=self.model,
             contents=contents
         )
-        code = self._extract_code(response.text)
-        return code
+        response_text = response.text
+        
+        # Update Memory
+        json_analysis = self._extract_json(response_text)
+        if json_analysis:
+            self.memory.update(json_analysis)
+            
+        return self._extract_code(response_text)

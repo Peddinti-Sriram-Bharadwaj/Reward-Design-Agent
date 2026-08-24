@@ -2,39 +2,31 @@ import numpy as np
 
 
 def compute_reward(obs, action, original_reward, terminated, truncated, info):
-    """Refined reward function for BipedalWalker-v3.
+    """Computes a custom reward for BipedalWalker-v3 anchored to original_reward with subtle posture shaping.
 
-    Incentivizes dynamic forward motion and higher walking speed to overcome
-    timid crawling/leg-dragging behavior while maintaining hull stability.
+    Obs key indices:
+    obs[0]: hull angle (-pi to +pi)
+    obs[1]: hull angular velocity
+    obs[2]: horizontal velocity
+    obs[3]: vertical velocity
     """
     hull_angle = obs[0]
-    hull_angular_vel = obs[1]
-    x_vel = obs[2]
-    y_vel = obs[3]
+    hull_ang_vel = obs[1]
 
-    # Reward forward progress strongly; heavily penalize backward motion
-    if x_vel > 0:
-        forward_reward = 2.5 * x_vel
-    else:
-        forward_reward = 4.0 * x_vel
+    # 1. Base reward: Leverage the env's standard forward progress & fall detection (-100 on fall)
+    reward = original_reward
 
-    # Bonus for maintaining efficient forward speed to break out of low-speed shuffling
-    speed_bonus = 0.5 * max(0.0, x_vel - 0.5)
+    # 2. Gentle posture shaping penalties (scaled to ~ -0.01 to -0.1 range per step)
+    # Penalize torso pitch away from horizontal (0.0 rad)
+    angle_penalty = -0.1 * (hull_angle**2)
 
-    # Moderate posture penalties to keep the hull level without making the agent overly cautious
-    angle_penalty = -1.0 * (hull_angle**2)
-    ang_vel_penalty = -0.1 * (hull_angular_vel**2)
+    # Penalize excessive torso rotation rate to prevent tipping/flipping
+    ang_vel_penalty = -0.02 * (hull_ang_vel**2)
 
-    # Penalize excessive vertical bouncing
-    y_vel_penalty = -0.05 * (y_vel**2)
+    # 3. Small survival bonus to encourage staying upright and preventing premature falls early in training
+    survival_bonus = 0.05 if not terminated else 0.0
 
-    total_reward = (
-        original_reward
-        + forward_reward
-        + speed_bonus
-        + angle_penalty
-        + ang_vel_penalty
-        + y_vel_penalty
-    )
+    # Combine shaping terms
+    reward += angle_penalty + ang_vel_penalty + survival_bonus
 
-    return float(total_reward)
+    return float(reward)
