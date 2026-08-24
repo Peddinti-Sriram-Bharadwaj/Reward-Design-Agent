@@ -5,3 +5,4 @@ torch
 google-genai
 matplotlib
 pygame
+moviepy

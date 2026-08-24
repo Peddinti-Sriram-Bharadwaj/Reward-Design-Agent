@@ -62,31 +62,43 @@ Return ONLY valid Python code inside a ```python ``` block. Do not return any ot
         code = self._extract_code(response.text)
         return code
 
-    def refine_reward(self, current_code: str, feedback: str) -> str:
+    def refine_reward(self, current_code: str, feedback: str, video_path: str = None) -> str:
         if self.use_mock:
-            print(f"[RDA] Refining mock reward based on feedback...")
-            # Just return a slightly modified mock string
-            refined_code = current_code + "\n    # Feedback received, adjusted penalty slightly\n    # pass\n"
-            return refined_code
+            print("[RDA] Generating mock refined reward function...")
+            return MOCK_REWARD_CODE
             
-        print("[RDA] Refining reward function via Gemini...")
+        print("[RDA] Refining reward function via Gemini (VLM Mode)...")
+        
+        contents = []
+        
         prompt = f"""
 You are an expert Reinforcement Learning researcher. 
-You previously wrote the following reward function:
+You are refining a reward function for a Gym environment.
+
+Here is your previous reward function:
 ```python
 {current_code}
 ```
 
-We evaluated this reward function, and here is the feedback:
+The agent trained using this reward function received the following metric feedback from the environment:
 {feedback}
+"""
 
-Please refine the `compute_reward` function to address this feedback and improve the agent's performance.
+        if video_path and os.path.exists(video_path):
+            print(f"[RDA] Uploading evaluation video: {video_path}")
+            video_file = self.client.files.upload(file=video_path)
+            contents.append(video_file)
+            prompt += "\nAdditionally, watch the attached video recording of the agent's evaluation trajectory. Analyze the visual behavior. Identify any semantic failure modes (e.g., dragging legs, flipping, reward hacking).\n"
+
+        prompt += """
+Please refine and improve the `compute_reward` function to address the feedback and any visual issues you observed.
 Return ONLY valid Python code inside a ```python ``` block. Do not return any other text.
 """
+        contents.append(prompt)
         
         response = self.client.models.generate_content(
             model=self.model,
-            contents=prompt
+            contents=contents
         )
         code = self._extract_code(response.text)
         return code

@@ -38,7 +38,7 @@ def main():
         env = RDARewardWrapper(gym.make(args.env), current_reward_code)
         
         # 3. Train and Evaluate Agent
-        feedback, mean_reward, model = train_and_evaluate(env, DEVICE, timesteps=args.timesteps)
+        feedback, mean_reward, model, video_path = train_and_evaluate(env, DEVICE, timesteps=args.timesteps)
         print(f"\nFeedback from Environment Evaluation:\n{feedback}")
         
         # Save the model if it's the best so far
@@ -56,7 +56,7 @@ def main():
         # 4. Refine Reward Function
         if iteration < args.iterations - 1:
             print("\nRefining reward function using RDA...")
-            current_reward_code = rda.refine_reward(current_reward_code, feedback)
+            current_reward_code = rda.refine_reward(current_reward_code, feedback, video_path)
             
     print("\nRDA Pipeline Completed!")
 
