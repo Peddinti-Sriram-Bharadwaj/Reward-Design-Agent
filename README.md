@@ -47,3 +47,27 @@ python save_video.py
 *   `rda.py`: The Gemini VLM client that watches the MP4 and writes the refined Python reward functions.
 *   `llm_client.py`: The resilient API manager that handles strict rate-limit cycling and server-side timeouts.
 *   `config.py`: Centralized source of truth for all system hyperparameters.
+
+## Citations & Literature Comparison
+
+This repository builds upon and diverges from two foundational papers in LLM-driven Reward Design:
+
+1. **Reward Design with Language Models (RDA)** *(Kwon, Xie, Bullard, Sadigh; 2023)*
+2. **Eureka: Human-Level Reward Design via Coding Large Language Models** *(Ma, Liang, Wang, et al.; 2023)*
+
+To clarify our novelties, limitations, and design choices, here is a detailed comparison of our pipeline against the state-of-the-art:
+
+| Feature / Aspect | Original RDA (Kwon et al.) | Eureka (Ma et al.) | Our VLM-RDA Implementation | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Primary Model Modality** | Text / LLM | Text / LLM (GPT-4) | **Multimodal / VLM (Gemini 1.5/3.6)** | We utilize native `.mp4` video analysis rather than purely textual feedback. |
+| **Reward Representation** | Hierarchical Subtasks | Raw Python Code (`exec`) | **Raw Python Code (`exec`)** | We dropped RDA's heavy subtask hierarchy in favor of Eureka's efficient code-as-reward approach. |
+| **Feedback Mechanism** | Language / Numeric | Numeric (Reward Values) | **Video Trajectories + Numeric** | Eureka is "blind" and struggles with semantic visual bugs (e.g., zombie dragging). Our VLM watches the agent. |
+| **Alignment Tax Anchoring** | None / Implicit | None / Implicit | **Dual-Scale Explicit Prompting** | **Novel:** We explicitly prompt the VLM with both the inflated custom score AND the true environment score side-by-side to ground the search. |
+| **Evolutionary History**| Memory / Summaries | Detailed Code Tracking | **In Progress (Next Feature)** | We are currently building a lightweight history tracker to prevent catastrophic forgetting. |
+| **Evolutionary Batches** | Single trajectory | Large batches (16+ LLM calls/iter) | **Single Trajectory (Resource Constraint)** | *Hardware/Cost Scope:* Eureka spawns massive parallel LLM batches. We use a single trajectory per iteration to keep API costs negligible for open-source users. |
+| **LLM Mutation Strategy** | Text-based prompt updates | Evolutionary Search (Crossover/Mutate)| **Dynamic Prompting (Exploit vs Explore)** | **Novel:** We inject strict prompts to freeze core components if `true_score` crosses a success threshold to prevent catastrophic forgetting. |
+
+### Summary of Scope
+- **What we dropped:** We dropped the rigid subtask hierarchy from the original RDA paper because it creates unnecessary token bloat. We also dropped the massive evolutionary batch sizes from Eureka (spawning 16 concurrent training environments and 16 LLM API calls per iteration) because it is outside the hardware/budget scope of a standard open-source practitioner.
+- **What is novel:** The combination of **Video-to-Code generation** and **Dual-Scale Alignment Anchoring**.
+- **What is yet to be implemented:** A persistent History/Memory tracking system to allow the LLM to rollback to previously successful reward functions (currently in development).
