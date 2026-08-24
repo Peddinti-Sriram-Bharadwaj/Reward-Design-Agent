@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--goal", type=str, default="Walk forward as fast as possible without falling over.", help="Semantic goal description")
     parser.add_argument("--timesteps", type=int, default=10000, help="Timesteps per RL training phase")
     parser.add_argument("--target_reward", type=float, default=300.0, help="Stop iterating if mean reward hits this target (300 is solved for BipedalWalker)")
+    parser.add_argument("--algo", type=str, default="ppo", help="RL algorithm to use (ppo, sac, td3, ddpg, dqn)")
     args = parser.parse_args()
 
     logger.info(f"Starting RDA Pipeline on {args.env} for {args.iterations} iterations.")
@@ -41,7 +42,7 @@ def main():
         env = RDARewardWrapper(gym.make(args.env), current_reward_code)
         
         # 3. Train and Evaluate Agent
-        feedback, mean_reward, true_mean_reward, model, video_path = train_and_evaluate(env, DEVICE, timesteps=args.timesteps)
+        feedback, mean_reward, true_mean_reward, model, video_path = train_and_evaluate(env, DEVICE, timesteps=args.timesteps, algo=args.algo)
         logger.info(f"\nFeedback from Environment Evaluation:\n{feedback}")
         
         # Save the model if it's the best so far on the TRUE scale

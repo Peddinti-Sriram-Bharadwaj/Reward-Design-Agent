@@ -1,7 +1,12 @@
 import torch
 
 # System & RL Config
-DEVICE = torch.device("cpu")
+if torch.backends.mps.is_available():
+    DEVICE = torch.device("mps")
+elif torch.cuda.is_available():
+    DEVICE = torch.device("cuda")
+else:
+    DEVICE = torch.device("cpu")
 N_EVAL_EPISODES = 5
 VIDEO_FOLDER = "videos"
 

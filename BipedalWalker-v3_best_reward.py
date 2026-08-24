@@ -2,36 +2,50 @@ import numpy as np
 
 
 def compute_reward(obs, action, original_reward, terminated, truncated, info):
-    """Refined reward function for BipedalWalker-v3.
+    """Custom reward function for BipedalWalker-v3.
 
-    Encourages forward locomotion while penalizing crouching/idle stillness
-    and maintaining upright body orientation.
+    Goal: Walk forward as fast as possible without falling over.
     """
-    hull_angle = obs[0]
-    hull_angular_vel = obs[1]
-    vel_x = obs[2]
-    vel_y = obs[3]
+    # Unpack relevant observations
+    hull_angle = obs[0]  # Hull angle in radians
+    hull_angular_vel = obs[1]  # Hull angular velocity
+    vel_x = obs[2]  # Forward velocity (x)
+    vel_y = obs[3]  # Vertical velocity (y)
 
-    knee1 = obs[6]
-    knee2 = obs[11]
+    # 1. Forward Speed Reward
+    # Strongly penalize backwards motion, reward high forward velocity
+    reward_forward = 2.5 * vel_x if vel_x > 0 else 4.0 * vel_x
 
-    shaped_reward = original_reward
+    # 2. Stability and Posture Penalties
+    # Keep hull upright and minimize aggressive tilting/rocking
+    penalty_posture = 1.2 * (hull_angle**2) + 0.15 * (hull_angular_vel**2)
 
-    # 1. Forward velocity reward (encourages active forward locomotion)
-    r_forward = 0.5 * max(0.0, vel_x)
+    # 3. Motion Smoothness Penalty
+    # Discourage excessive bouncing up and down
+    penalty_vertical = 0.25 * (vel_y**2)
 
-    # 2. Idle / Crouching penalty (penalizes sitting still or lack of forward movement)
-    r_idle = -0.1 if vel_x < 0.05 else 0.0
+    # 4. Energy Efficiency Penalty
+    # Small penalty on motor torque usage to prevent jittery actions
+    penalty_action = 0.01 * np.sum(np.square(action))
 
-    # 3. Posture penalty (penalizes body tilt and wobbling)
-    r_posture = -0.3 * (hull_angle**2) - 0.05 * (hull_angular_vel**2)
+    # 5. Survival Bonus
+    # Encourages the agent to stay upright and keep walking
+    alive_bonus = 0.15
 
-    # 4. Vertical velocity damping (suppresses excessive vertical bouncing)
-    r_vertical = -0.05 * (vel_y**2)
+    # 6. Severe Fall Penalty
+    # Detect fall via terminated flag combined with low original environment reward
+    penalty_fall = 0.0
+    if terminated and original_reward <= -100.0:
+        penalty_fall = 100.0
 
-    # 5. Knee posture (discourages deep crouch/folded leg sitting postures)
-    r_knee = -0.05 * (abs(knee1) + abs(knee2))
+    # Total reward calculation
+    total_reward = (
+        reward_forward
+        + alive_bonus
+        - penalty_posture
+        - penalty_vertical
+        - penalty_action
+        - penalty_fall
+    )
 
-    shaped_reward += r_forward + r_idle + r_posture + r_vertical + r_knee
-
-    return float(shaped_reward)
+    return float(total_reward)
