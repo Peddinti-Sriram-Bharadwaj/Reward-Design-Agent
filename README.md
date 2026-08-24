@@ -8,7 +8,9 @@ Unlike traditional Reward Design agents (e.g., Eureka) that rely purely on text-
 
 *   **Multimodal Video Feedback (VLM-CaR):** The agent records MP4 evaluation trajectories and uploads them via the Gemini File API. The VLM watches the agent walk and injects Python code (`exec()`) to fix visual anomalies.
 *   **Dual-Scale "Alignment Tax" Anchoring:** To prevent the LLM from drifting into a local optima on its own arbitrary reward scale, the pipeline explicitly evaluates the agent on both the *RDA Custom Scale* AND the *True Baseline Scale* side-by-side, forcing the LLM to mathematically confront the "Alignment Tax" in its prompt.
-*   **Catastrophic Forgetting Mitigation:** Dynamic prompting switches the VLM from "exploration" to "exploitation" when the True Score crosses a successful threshold, instructing it to retain core components and only make minor visual tweaks.
+*   **Bipartite Evolutionary Memory:** Solves the RL Credit Assignment problem by forcing the VLM to map visual anomalies to specific code variables in a JSON block. This data is converted into a mathematical trend graph to prevent catastrophic forgetting.
+*   **Evolutionary Elitism (Rollback):** The pipeline automatically detects catastrophic divergence (death spirals) and instantly rolls the code back to the last known 'Best' state while injecting a strict system alert into the VLM.
+*   **Reward Scale Normalization:** Explicit prompting ensures the VLM anchors its custom generated bonuses to the mathematical magnitude of the true environment scale, stabilizing the PPO Value Network.
 *   **Automated Sample Efficiency Benchmarking:** Includes a `benchmark_baseline.py` script to directly compare the VLM-aligned model against a Vanilla PPO agent on the exact same true environment scale.
 *   **SDE-Grade Resilience:** Features an automatic `APIKeyManager` that cycles through a pool of API keys if rate limits (429 Resource Exhausted) are hit, ensuring 24/7 training stability.
 
@@ -42,9 +44,10 @@ python save_video.py
 
 ## Architecture
 
-*   `main.py`: Orchestrates the outer RDA loop (Environment Setup -> Train -> Evaluate -> Refine).
+*   `main.py`: Orchestrates the outer RDA loop (Environment Setup -> Train -> Evaluate -> Refine) and manages Evolutionary Elitism.
 *   `agent.py`: Handles PPO training, True-Scale evaluation, Video Recording, and Dynamic Prompt generation.
 *   `rda.py`: The Gemini VLM client that watches the MP4 and writes the refined Python reward functions.
+*   `memory.py`: Tracks visual-to-code variable mappings and calculates mathematical trends to inject into the VLM prompt.
 *   `llm_client.py`: The resilient API manager that handles strict rate-limit cycling and server-side timeouts.
 *   `config.py`: Centralized source of truth for all system hyperparameters.
 
@@ -63,11 +66,10 @@ To clarify our novelties, limitations, and design choices, here is a detailed co
 | **Reward Representation** | Hierarchical Subtasks | Raw Python Code (`exec`) | **Raw Python Code (`exec`)** | We dropped RDA's heavy subtask hierarchy in favor of Eureka's efficient code-as-reward approach. |
 | **Feedback Mechanism** | Language / Numeric | Numeric (Reward Values) | **Video Trajectories + Numeric** | Eureka is "blind" and struggles with semantic visual bugs (e.g., zombie dragging). Our VLM watches the agent. |
 | **Alignment Tax Anchoring** | None / Implicit | None / Implicit | **Dual-Scale Explicit Prompting** | **Novel:** We explicitly prompt the VLM with both the inflated custom score AND the true environment score side-by-side to ground the search. |
-| **Evolutionary History**| Memory / Summaries | Detailed Code Tracking | **In Progress (Next Feature)** | We are currently building a lightweight history tracker to prevent catastrophic forgetting. |
+| **Evolutionary History**| Memory / Summaries | Detailed Code Tracking | **Bipartite Credit Assignment** | **Novel:** We map physical behaviors directly to code variables via JSON, and track statistical trends across iterations. |
 | **Evolutionary Batches** | Single trajectory | Large batches (16+ LLM calls/iter) | **Single Trajectory (Resource Constraint)** | *Hardware/Cost Scope:* Eureka spawns massive parallel LLM batches. We use a single trajectory per iteration to keep API costs negligible for open-source users. |
 | **LLM Mutation Strategy** | Text-based prompt updates | Evolutionary Search (Crossover/Mutate)| **Dynamic Prompting (Exploit vs Explore)** | **Novel:** We inject strict prompts to freeze core components if `true_score` crosses a success threshold to prevent catastrophic forgetting. |
 
 ### Summary of Scope
 - **What we dropped:** We dropped the rigid subtask hierarchy from the original RDA paper because it creates unnecessary token bloat. We also dropped the massive evolutionary batch sizes from Eureka (spawning 16 concurrent training environments and 16 LLM API calls per iteration) because it is outside the hardware/budget scope of a standard open-source practitioner.
-- **What is novel:** The combination of **Video-to-Code generation** and **Dual-Scale Alignment Anchoring**.
-- **What is yet to be implemented:** A persistent History/Memory tracking system to allow the LLM to rollback to previously successful reward functions (currently in development).
+- **What is novel:** The combination of **Video-to-Code generation**, **Dual-Scale Alignment Anchoring**, and **Bipartite Memory Tracking**.
