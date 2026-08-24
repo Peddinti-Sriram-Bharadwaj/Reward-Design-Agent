@@ -2,39 +2,39 @@ import numpy as np
 
 
 def compute_reward(obs, action, original_reward, terminated, truncated, info):
-    """Computes a refined reward for BipedalWalker-v3 to encourage stable standing
+    """Refined reward function for BipedalWalker-v3.
 
-    and forward movement while preventing early falls.
+    Incentivizes dynamic forward motion and higher walking speed to overcome
+    timid crawling/leg-dragging behavior while maintaining hull stability.
     """
     hull_angle = obs[0]
-    hull_ang_vel = obs[1]
-    vel_x = obs[2]
-    vel_y = obs[3]
+    hull_angular_vel = obs[1]
+    x_vel = obs[2]
+    y_vel = obs[3]
 
-    # 1. Forward velocity reward
-    reward_forward = 2.0 * vel_x
+    # Reward forward progress strongly; heavily penalize backward motion
+    if x_vel > 0:
+        forward_reward = 2.5 * x_vel
+    else:
+        forward_reward = 4.0 * x_vel
 
-    # 2. Survival bonus for maintaining an upright posture
-    reward_alive = 0.2 if abs(hull_angle) < 0.3 else 0.0
+    # Bonus for maintaining efficient forward speed to break out of low-speed shuffling
+    speed_bonus = 0.5 * max(0.0, x_vel - 0.5)
 
-    # 3. Posture stability penalty (penalize excessive tilt and spinning)
-    penalty_posture = 0.5 * (hull_angle**2) + 0.05 * (hull_ang_vel**2)
+    # Moderate posture penalties to keep the hull level without making the agent overly cautious
+    angle_penalty = -1.0 * (hull_angle**2)
+    ang_vel_penalty = -0.1 * (hull_angular_vel**2)
 
-    # 4. Action effort penalty
-    penalty_effort = 0.01 * np.sum(np.square(action))
+    # Penalize excessive vertical bouncing
+    y_vel_penalty = -0.05 * (y_vel**2)
 
-    # 5. Fall penalty on early termination (reduced to avoid overwhelming early learning)
-    penalty_fall = 0.0
-    if terminated and not truncated:
-        if original_reward < -50 or abs(hull_angle) > 0.4:
-            penalty_fall = 10.0
-
-    shaped_reward = (
-        reward_forward
-        + reward_alive
-        - penalty_posture
-        - penalty_effort
-        - penalty_fall
+    total_reward = (
+        original_reward
+        + forward_reward
+        + speed_bonus
+        + angle_penalty
+        + ang_vel_penalty
+        + y_vel_penalty
     )
 
-    return float(shaped_reward)
+    return float(total_reward)

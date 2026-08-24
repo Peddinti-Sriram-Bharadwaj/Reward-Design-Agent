@@ -18,10 +18,16 @@ def train_and_evaluate(env, device, timesteps=50000):
     # Train
     model.learn(total_timesteps=timesteps)
     
-    print("Evaluating policy...")
-    # Evaluate
+    print("Evaluating policy on RDA reward...")
     mean_reward, std_reward = evaluate_policy(model, model.get_env(), n_eval_episodes=5)
-    print(f"Mean reward: {mean_reward:.2f} +/- {std_reward:.2f}")
+    print(f"RDA Mean reward: {mean_reward:.2f} +/- {std_reward:.2f}")
+    
+    env_id = env.unwrapped.spec.id
+    
+    print("Evaluating true policy on original environment...")
+    true_env = gym.make(env_id)
+    true_mean_reward, true_std_reward = evaluate_policy(model, true_env, n_eval_episodes=5)
+    print(f"True Mean reward (Original Scale): {true_mean_reward:.2f} +/- {true_std_reward:.2f}")
     
     print("Recording evaluation video...")
     video_folder = "videos"
@@ -29,7 +35,6 @@ def train_and_evaluate(env, device, timesteps=50000):
     for f in glob.glob(f"{video_folder}/*.mp4"):
         os.remove(f)
         
-    env_id = env.unwrapped.spec.id
     record_env = gym.make(env_id, render_mode="rgb_array")
     record_env = gym.wrappers.RecordVideo(record_env, video_folder=video_folder, episode_trigger=lambda x: True, disable_logger=True)
     
@@ -45,11 +50,13 @@ def train_and_evaluate(env, device, timesteps=50000):
     video_path = video_files[0] if video_files else None
     
     # Generate generic feedback based on the performance
-    feedback = f"The agent was trained for {timesteps} timesteps. It achieved a mean reward of {mean_reward:.2f} with a standard deviation of {std_reward:.2f} over 5 evaluation episodes."
+    feedback = f"The agent was trained for {timesteps} timesteps.\nOn your custom RDA reward scale, it achieved a mean reward of {mean_reward:.2f} (+/- {std_reward:.2f}).\nHowever, on the TRUE original environment scale, it only achieved {true_mean_reward:.2f} (+/- {true_std_reward:.2f})."
     
-    if mean_reward < 0:
-        feedback += "\nThis indicates very poor performance (negative returns). The agent is likely failing early or accumulating penalties. Please adjust the reward function to guide it better."
+    if true_mean_reward < 0:
+        feedback += "\nThis indicates very poor performance (negative returns on the true task). The agent is likely failing early or your custom reward is misaligned. Please adjust the reward function to guide it better."
+    elif true_mean_reward > 100.0:
+        feedback += "\nCRITICAL INSTRUCTION: The agent is making excellent positive progress! DO NOT make drastic changes. Identify the core components of the current reward function that are working well and KEEP THEM EXACTLY AS THEY ARE. Only make minor, targeted parameter tweaks to fix any remaining visual anomalies to avoid breaking the current performance."
     else:
-        feedback += "\nThe agent is making positive progress, but please try to optimize the reward function for even higher performance and stability."
+        feedback += "\nThe agent is making positive progress on the true task, but please try to optimize the reward function for even higher true performance and stability."
         
-    return feedback, mean_reward, model, video_path
+    return feedback, mean_reward, true_mean_reward, model, video_path

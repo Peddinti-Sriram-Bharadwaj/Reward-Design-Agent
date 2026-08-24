@@ -38,19 +38,19 @@ def main():
         env = RDARewardWrapper(gym.make(args.env), current_reward_code)
         
         # 3. Train and Evaluate Agent
-        feedback, mean_reward, model, video_path = train_and_evaluate(env, DEVICE, timesteps=args.timesteps)
+        feedback, mean_reward, true_mean_reward, model, video_path = train_and_evaluate(env, DEVICE, timesteps=args.timesteps)
         print(f"\nFeedback from Environment Evaluation:\n{feedback}")
         
-        # Save the model if it's the best so far
-        if mean_reward > best_reward:
-            best_reward = mean_reward
-            print(f"New best reward! Saving model and reward function to disk...")
+        # Save the model if it's the best so far on the TRUE scale
+        if true_mean_reward > best_reward:
+            best_reward = true_mean_reward
+            print(f"New best TRUE reward ({best_reward:.2f})! Saving model and reward function to disk...")
             model.save(f"{args.env}_best_model")
             with open(f"{args.env}_best_reward.py", "w") as f:
                 f.write(current_reward_code)
         
-        if args.target_reward is not None and mean_reward >= args.target_reward:
-            print(f"\nTask Complete! Target reward of {args.target_reward} achieved. Stopping RDA iterations early.")
+        if args.target_reward is not None and true_mean_reward >= args.target_reward:
+            print(f"\nTask Complete! True target reward of {args.target_reward} achieved. Stopping RDA iterations early.")
             break
             
         # 4. Refine Reward Function

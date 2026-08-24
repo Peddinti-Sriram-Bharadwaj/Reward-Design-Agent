@@ -1,5 +1,6 @@
 import os
 import re
+import time
 from google import genai
 
 MOCK_REWARD_CODE = """
@@ -87,8 +88,23 @@ The agent trained using this reward function received the following metric feedb
         if video_path and os.path.exists(video_path):
             print(f"[RDA] Uploading evaluation video: {video_path}")
             video_file = self.client.files.upload(file=video_path)
-            contents.append(video_file)
-            prompt += "\nAdditionally, watch the attached video recording of the agent's evaluation trajectory. Analyze the visual behavior. Identify any semantic failure modes (e.g., dragging legs, flipping, reward hacking).\n"
+            
+            timeout = 60
+            start_wait = time.time()
+            while video_file.state.name == "PROCESSING":
+                if time.time() - start_wait > timeout:
+                    print(f"\n[RDA] WARNING: Video processing timed out after {timeout}s.")
+                    break
+                print('.', end='', flush=True)
+                time.sleep(2)
+                video_file = self.client.files.get(name=video_file.name)
+            print()
+            
+            if video_file.state.name == "FAILED" or video_file.state.name == "PROCESSING":
+                print(f"[RDA] WARNING: Video processing failed or timed out for {video_path}. Proceeding with text-only feedback.")
+            else:
+                contents.append(video_file)
+                prompt += "\nAdditionally, watch the attached video recording of the agent's evaluation trajectory. Analyze the visual behavior. Identify any semantic failure modes (e.g., dragging legs, flipping, reward hacking).\n"
 
         prompt += """
 Please refine and improve the `compute_reward` function to address the feedback and any visual issues you observed.
