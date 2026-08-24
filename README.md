@@ -64,7 +64,7 @@ This repository builds upon and diverges from three foundational papers in LLM-d
 
 1. **Reward Design with Language Models (RDA)** *(Kwon, Xie, Bullard, Sadigh; 2023)*
 2. **Eureka: Human-Level Reward Design via Coding Large Language Models** *(Ma, Liang, Wang, et al.; 2023)*
-3. **Reliable Policy Iteration (CRPI)** *(Arunachaleswaran, Thoppe, et al.)* - Provides the mathematical monotonic improvement guarantees used in our custom DDPG backend.
+3. **Reliable Policy Iteration (CRPI)** *(Arunachaleswaran, Thoppe, et al.)* - Provides the mathematical monotonic improvement guarantees used in our custom DDPG backend. [Original Paper](https://arxiv.org/abs/2304.13527) | [Reference Repository](https://github.com/EshwarSR/RPI)
 
 To clarify our novelties, limitations, and design choices, here is a detailed comparison of our pipeline against the state-of-the-art:
 

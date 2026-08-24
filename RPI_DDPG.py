@@ -56,16 +56,18 @@ class RPI_DDPG(object):
         lambda_scale_up_factor=1.1,
         lambda_scale_down_factor=0.9,
         lambda_min=0.001,
-        lambda_max=100.0
+        lambda_max=100.0,
+        lr_actor=1e-4,
+        lr_critic=1e-3
         ):
         self.actor = Actor(state_dim, action_dim, max_action).to(device)
         self.actor_target = copy.deepcopy(self.actor)
-        self.actor_optimizer = torch.optim.Adam(self.actor.parameters(), lr=1e-4)
+        self.actor_optimizer = torch.optim.Adam(self.actor.parameters(), lr=lr_actor)
 
         self.critic = Critic(state_dim, action_dim).to(device)
         self.critic_target = copy.deepcopy(self.critic)
 
-        self.critic_optimizer = torch.optim.Adam(self.critic.parameters(), weight_decay=1e-2)
+        self.critic_optimizer = torch.optim.Adam(self.critic.parameters(), lr=lr_critic, weight_decay=1e-2)
 
         self.discount = discount
         self.tau = tau

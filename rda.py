@@ -86,9 +86,13 @@ Return ONLY valid Python code inside a ```python ``` block. Do not return any ot
             
         logger.info("Refining reward function via Gemini (VLM Mode)...")
         
-        contents = []
+        max_file_retries = 3
+        file_retries = 0
         
-        prompt = f"""
+        while file_retries < max_file_retries:
+            contents = []
+            
+            prompt = f"""
 You are an expert Reinforcement Learning researcher. 
 You are refining a reward function for a Gym environment.
 
@@ -101,29 +105,29 @@ The agent trained using this reward function received the following metric feedb
 {feedback}
 """
 
-        if video_path and os.path.exists(video_path):
-            logger.info(f"Uploading evaluation video: {video_path}")
-            video_file = self.api_manager.upload_file_with_retry(file_path=video_path)
-            
-            timeout = VIDEO_PROCESSING_TIMEOUT_SECONDS
-            start_wait = time.time()
-            while video_file.state.name == "PROCESSING":
-                if time.time() - start_wait > timeout:
-                    logger.warning(f"Video processing timed out after {timeout}s.")
-                    break
-                print('.', end='', flush=True)
-                time.sleep(2)
-                video_file = self.api_manager.get_file_with_retry(file_name=video_file.name)
-            print()
-            
-            if video_file.state.name == "FAILED" or video_file.state.name == "PROCESSING":
-                logger.warning(f"Video processing failed or timed out for {video_path}. Proceeding with text-only feedback.")
-            else:
-                contents.append(video_file)
-                prompt += "\nAdditionally, watch the attached video recording of the agent's evaluation trajectory. Analyze the visual behavior. Identify any semantic failure modes (e.g., dragging legs, flipping, reward hacking).\n"
+            if video_path and os.path.exists(video_path):
+                logger.info(f"Uploading evaluation video: {video_path}")
+                video_file = self.api_manager.upload_file_with_retry(file_path=video_path)
+                
+                timeout = VIDEO_PROCESSING_TIMEOUT_SECONDS
+                start_wait = time.time()
+                while video_file.state.name == "PROCESSING":
+                    if time.time() - start_wait > timeout:
+                        logger.warning(f"Video processing timed out after {timeout}s.")
+                        break
+                    print('.', end='', flush=True)
+                    time.sleep(2)
+                    video_file = self.api_manager.get_file_with_retry(file_name=video_file.name)
+                print()
+                
+                if video_file.state.name == "FAILED" or video_file.state.name == "PROCESSING":
+                    logger.warning(f"Video processing failed or timed out for {video_path}. Proceeding with text-only feedback.")
+                else:
+                    contents.append(video_file)
+                    prompt += "\nAdditionally, watch the attached video recording of the agent's evaluation trajectory. Analyze the visual behavior. Identify any semantic failure modes (e.g., dragging legs, flipping, reward hacking).\n"
 
-        prompt += f"\n\n{self.memory.get_memory_prompt()}\n\n"
-        prompt += """
+            prompt += f"\n\n{self.memory.get_memory_prompt()}\n\n"
+            prompt += """
 **CRITICAL OUTPUT INSTRUCTIONS:**
 1. **REWARD SCALING (IMPORTANT):** You MUST normalize your custom bonuses and penalties to match the mathematical magnitude of the `original_reward`. If the original environment provides rewards in the range of -1 to +1, do not add custom bonuses of +100. A massive divergence between your custom score and the true scale will destabilize the agent's Value Network. Keep your scale anchored to reality!
 2. Before you output the python code, you MUST output a JSON block that maps the visual/physical aspects you observed to the variables in the code.
@@ -141,13 +145,21 @@ def compute_reward(obs, action, original_reward, terminated, truncated, info):
     return reward
 ```
 """
-        contents.append(prompt)
-        
-        response = self.api_manager.generate_content_with_retry(
-            model=self.model,
-            contents=contents
-        )
-        response_text = response.text
+            contents.append(prompt)
+            
+            try:
+                response = self.api_manager.generate_content_with_retry(
+                    model=self.model,
+                    contents=contents
+                )
+                response_text = response.text
+                break
+            except Exception as e:
+                if ("403" in str(e) or "PERMISSION_DENIED" in str(e)) and video_path:
+                    logger.warning(f"403 Permission Denied caught (likely API key rotated during generation). Re-uploading video... ({file_retries+1}/{max_file_retries})")
+                    file_retries += 1
+                else:
+                    raise e
         
         # Update Memory
         json_analysis = self._extract_json(response_text)
