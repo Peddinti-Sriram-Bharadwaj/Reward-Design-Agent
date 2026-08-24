@@ -11,7 +11,10 @@ def train_baseline(env_name, timesteps):
     print("Training Baseline (Default Reward)...")
     env = gym.make(env_name)
     model = PPO("MlpPolicy", env, verbose=0, device="cpu")
-    model.learn(total_timesteps=timesteps)
+    if timesteps > 0:
+        model.learn(total_timesteps=timesteps)
+    else:
+        print("Skipping baseline training (timesteps=0). Using random weights.")
     return model
 
 def load_or_train_rda(env_name, goal, timesteps):
