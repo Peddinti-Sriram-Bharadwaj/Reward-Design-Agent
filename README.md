@@ -14,6 +14,8 @@ Unlike traditional Reward Design agents (e.g., Eureka) that rely purely on text-
 *   **Multi-Algorithm Architecture (SB3 + CRPI):** Seamlessly swap between standard `stable-baselines3` algorithms (PPO, SAC, TD3) and research-grade custom PyTorch implementations like **Conservative Reliable Policy Iteration (CRPI)** using the `--algo` flag. Features native Apple Silicon (MPS) acceleration.
 *   **Automated Sample Efficiency Benchmarking:** Includes scripts (`benchmark_baseline.py`, `train_crpi_baseline.py`) to directly compare the VLM-aligned models against Vanilla PPO or CRPI agents on the exact same true environment scale.
 *   **SDE-Grade Resilience:** Features an automatic `APIKeyManager` that cycles through a pool of API keys if rate limits (429 Resource Exhausted) are hit, ensuring 24/7 training stability.
+*   **Bayesian Optimization (Optuna):** Includes `tune_crpi.py` for automated hyperparameter sweeps across 6 dimensions (exploration noise, learning rates, target update rates, etc.) to empirically ground the theoretical bounds of CRPI.
+*   **SLURM Cluster Ready:** Includes `run_rda_gpu.sbatch` to instantly deploy the pipeline to High-Performance Computing (HPC) clusters, leveraging 64 CPU cores for environment physics alongside 1 GPU for network updates.
 
 ## Setup
 
@@ -36,6 +38,16 @@ python main.py --env BipedalWalker-v3 --timesteps 100000 --iterations 15 --targe
 Benchmark the raw CRPI agent without VLM guidance:
 ```bash
 python train_crpi_baseline.py
+```
+
+Run a Bayesian Optimization Hyperparameter Sweep on CRPI using Optuna:
+```bash
+python tune_crpi.py --n-trials 20
+```
+
+Deploy the full pipeline to a SLURM HPC cluster (CUDA + 64 CPU cores):
+```bash
+sbatch run_rda_gpu.sbatch
 ```
 
 Watch a side-by-side visualization of a baseline agent vs your Elite VLM agent:
